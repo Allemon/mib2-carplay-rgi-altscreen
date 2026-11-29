@@ -47,8 +47,9 @@ public class GatedCombiService implements CombiBAPServiceNavi {
     }
 
     /** Route-data ownership. BAPBridge is the only writer for the maneuver FctIDs while CarPlay RGI
-     * is active.  Scale and altitude are NOT gated on this branch: the cluster shows the stock native
-     * map, so its native scale/altitude readouts in the lower bar stay visible. */
+     * is active.  MMI-Cockpit-Carplay fork: while this gate is shut the cluster shows the CarPlay
+     * map, so the native map's altitude (FctID 47) and scale (FctID 45) in the lower bar are hidden
+     * (syncNativeDecor) and restored on release, unless state/navbar-native-keep exists. */
     public synchronized void setRouteGuidanceBlocked(boolean active) {
         if (blockRouteGuidance && !active) markReplay(false);
         blockRouteGuidance = active;
@@ -78,6 +79,8 @@ public class GatedCombiService implements CombiBAPServiceNavi {
 
     public synchronized void retire() {
         blockRouteGuidance = blockCurrentPositionInfo = false;
+        latestScale = latestAltitude = null;
+        decorHidden = decorFailed = false;
         for (int i=0; i<latest.length; i++) { latest[i]=null; replayPending[i]=false; }
     }
 
@@ -86,7 +89,67 @@ public class GatedCombiService implements CombiBAPServiceNavi {
     private final boolean[] replayPending = new boolean[12];
     public synchronized boolean hasPendingReplay() {
         for (int i=0; i<replayPending.length; i++) if (replayPending[i]) return true;
-        return false;
+        return decorFailed || decorWanted() != decorHidden;
+    }
+
+    /* ---- MMI-Cockpit-Carplay fork: native altitude / scale in the VC lower bar ----
+     * Same values as luka-dev/mib2q-carplay-rgi: MapScale 15/false/0xFFFF/0xFF/false and
+     * Altitude 0x7FFF/2 mean "not available" to the VC.  The latest native values are kept and
+     * sent back when CarPlay releases the cluster.  OEM writes run on NavigationJobs only
+     * (stock listener calls and ScreenNavStatusGate.installNow). */
+    private static final String DECOR_KEEP_FILE = "/mnt/app/root/carplay-altscreen/state/navbar-native-keep";
+    private static final long DECOR_CHECK_MS = 2000L;
+    private static final Object DECOR_LOCK = new Object();
+    private static long decorCheckedAt;
+    private static boolean decorKeep;
+    private Object[] latestScale, latestAltitude;
+    private boolean decorHidden, decorFailed;
+
+    private static boolean decorKeepNative() {
+        long now = com.luka.carplay.framework.ElapsedClock.nowMs();
+        synchronized (DECOR_LOCK) {
+            if (decorCheckedAt == 0L || now < decorCheckedAt || now - decorCheckedAt >= DECOR_CHECK_MS) {
+                boolean keep;
+                try { keep = new java.io.File(DECOR_KEEP_FILE).exists(); }
+                catch (Throwable t) { keep = false; }
+                if (keep != decorKeep || decorCheckedAt == 0L) {
+                    try { Log.i("StatusGate", "native altitude/scale under CarPlay: " + (keep ? "kept (" + DECOR_KEEP_FILE + ")" : "hidden")); }
+                    catch (Throwable ignored) { }
+                }
+                decorKeep = keep;
+                decorCheckedAt = now;
+            }
+            return decorKeep;
+        }
+    }
+
+    private boolean decorWanted() { return blockRouteGuidance && !decorKeepNative(); }
+
+    private void sendHiddenMapScale() { real.updateMapScale(15, false, 0xFFFF, 0xFF, false); }
+
+    /** NavigationJobs only (ScreenNavStatusGate.installNow): hide or restore to match the policy. */
+    public synchronized void syncNativeDecor() {
+        boolean want = decorWanted();
+        if (want == decorHidden && !decorFailed) return;
+        try {
+            if (want) {
+                sendHiddenMapScale();
+                real.updateAltitude(0x7FFF, 2);
+            } else {
+                Object[] v = latestScale;
+                if (v != null) real.updateMapScale(((Integer)v[0]).intValue(), ((Boolean)v[1]).booleanValue(),
+                        ((Integer)v[2]).intValue(), ((Integer)v[3]).intValue(), ((Boolean)v[4]).booleanValue());
+                v = latestAltitude;
+                if (v != null) real.updateAltitude(((Integer)v[0]).intValue(), ((Integer)v[1]).intValue());
+            }
+            decorHidden = want;
+            decorFailed = false;
+            try { Log.i("StatusGate", want ? "native altitude/scale hidden" : "native altitude/scale restored"); }
+            catch (Throwable ignored) { }
+        } catch (Throwable t) {
+            decorFailed = true;
+            replayWarning(t);
+        }
     }
     public synchronized void updateRGStatus(int a) {
         latest[0] = new Object[]{new Integer(a)};
@@ -227,11 +290,16 @@ public class GatedCombiService implements CombiBAPServiceNavi {
         catch (Throwable ignored) { }
     }
     public void updateMapOrientation(int a) { real.updateMapOrientation(a); }
-    public void updateMapScale(int a, boolean b, int c, int d, boolean e) {
-        real.updateMapScale(a, b, c, d, e);   /* native map scale — not gated on this branch */
+    public synchronized void updateMapScale(int a, boolean b, int c, int d, boolean e) {
+        latestScale = new Object[]{new Integer(a), (b ? Boolean.TRUE : Boolean.FALSE), new Integer(c),
+            new Integer(d), (e ? Boolean.TRUE : Boolean.FALSE)};
+        /* Every MapScale SetGet needs a Status reply, so a hidden scale is answered, not dropped. */
+        if (decorWanted()) sendHiddenMapScale();
+        else real.updateMapScale(a, b, c, d, e);
     }
-    public void updateAltitude(int a, int b) {
-        real.updateAltitude(a, b);            /* native altitude — not gated on this branch */
+    public synchronized void updateAltitude(int a, int b) {
+        latestAltitude = new Object[]{new Integer(a), new Integer(b)};
+        if (!decorWanted()) real.updateAltitude(a, b);
     }
     public void updateOnlineNavigationState(int a, int b, int c) {
         real.updateOnlineNavigationState(a, b, c); }

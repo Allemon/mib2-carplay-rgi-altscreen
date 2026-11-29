@@ -27,7 +27,7 @@ REF=${ALTSCREEN_REF:-altscreen/main}
 JAR_PATH=Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar
 SRC_ROOT=Toolbox/carplay_alt_screen/hmi/src
 # Java sources the fork changes (relative to $SRC_ROOT).
-CHANGED="com/luka/carplay/cluster/ClusterLayerController.java"
+CHANGED="com/luka/carplay/cluster/ClusterLayerController.java com/luka/carplay/routeguidance/GatedCombiService.java com/luka/carplay/core/ScreenNavStatusGate.java"
 
 [ -f "$ZIP" ] || { echo "ERROR: release zip $ZIP missing (scripts/build_sd.sh downloads it)"; exit 1; }
 [ -f "$STOCK_JAR" ] || { echo "ERROR: stock HMI jar $STOCK_JAR missing; set STOCK_JAR"; exit 1; }

@@ -10,4 +10,12 @@ extern int dlclose(void *handle);
  * dlsym entry: cmn handle,#2 / cmn handle,#3. Zero is an invalid handle. */
 #define RTLD_DEFAULT ((void *)-2L)
 #define RTLD_NEXT    ((void *)-3L)
+/* QNX 6.5 <dlfcn.h>: four pointers; libc.so.3 exports dladdr. */
+typedef struct dl_info {
+    const char *dli_fname;
+    void       *dli_fbase;
+    const char *dli_sname;
+    void       *dli_saddr;
+} Dl_info;
+extern int dladdr(void *addr, Dl_info *info);
 #endif

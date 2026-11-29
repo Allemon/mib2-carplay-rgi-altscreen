@@ -54,6 +54,8 @@ while IFS= read -r line || [ -n "$line" ]; do
             case "$value" in on|off) flag map-eta-on "$value" ;; *) ok=0 ;; esac ;;
         rgi_backing)
             case "$value" in on) rm -f "$STATE/rgi-backing-off" ;; off) put rgi-backing-off off ;; *) ok=0 ;; esac ;;
+        navbar_altitude_scale)
+            case "$value" in hide) rm -f "$STATE/navbar-native-keep" ;; keep) put navbar-native-keep keep ;; *) ok=0 ;; esac ;;
         night_sync)
             case "$value" in on) rm -f "$STATE/night-sync-off" ;; off) put night-sync-off off ;; *) ok=0 ;; esac ;;
         cluster_ui_size)

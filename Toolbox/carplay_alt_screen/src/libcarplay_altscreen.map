@@ -7,6 +7,9 @@
 # that the RGI library reaches through dlsym (bus 0x0119).
 # MMI-Cockpit-Carplay fork: AirPlayReceiverSessionSetNightMode, dio's day/night call,
 # repeated for the cluster display (p1404_airplay.c).
+# MMI-Cockpit-Carplay fork: connect - in a wireless CarPlay session (congobg's
+# libwcpstart.so loaded) refuses librgi_hook.so's second Java bus client
+# (127.0.0.1:19810); everything else passes through (altscreen_hook.c).
 # Every internal helper stays local, which removes any chance of shadowing an
 # unrelated symbol inside dio_manager.
 {
@@ -34,6 +37,7 @@
         send;
         recv;
         close;
+        connect;
     local:
         *;
 };

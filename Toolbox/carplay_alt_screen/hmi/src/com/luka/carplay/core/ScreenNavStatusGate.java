@@ -1,7 +1,8 @@
 /*
  * ScreenNavStatusGate - installs the single wrapper that prevents stock
  * route-guidance BAP writes from racing CarPlay RGI.  It deliberately does not
- * alter NAVSD availability, initializing state, compass, scale or map status.
+ * alter NAVSD availability, initializing state, compass or map status.  MMI-Cockpit-Carplay fork:
+ * the native altitude and scale are hidden while CarPlay owns the cluster (GatedCombiService).
  */
 package com.luka.carplay.core;
 
@@ -99,6 +100,7 @@ public final class ScreenNavStatusGate {
             gate.setRouteGuidanceBlocked(desiredRouteBlocked);
             gate.setCurrentPositionTextOnly(desiredCurrentPositionTextOnly);
             gate.setCurrentPositionInfoBlocked(desiredCurrentPositionBlocked);
+            gate.syncNativeDecor();
             appliedRouteBlocked = desiredRouteBlocked;
             appliedRevision = gate.hasPendingReplay() ? -1 : policyRevision;
         } catch (Throwable t) {

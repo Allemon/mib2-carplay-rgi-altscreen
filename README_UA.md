@@ -44,10 +44,13 @@ Audi **MHI2Q** разом зі стрілками маршруту та смуг
 | `Cluster map area: full / 1200 / 1140 / 1080 px` | Повідомляє iPhone вужчу область (view area) мапи на приладці, від лівого краю. Amap і Baidu ігнорують safe area й ставлять автомобіль правіше від центру view area; вужча область повертає його до середини. Apple / Google Maps орієнтуються на safe area, яка не зсувається. З карткою iPhone (`INSTALL WITH ... CARD`) мінімум — 1140 px. | з наступним підключенням телефону |
 | `Cluster map shift: off / Sport test` | Зсуває мапу на приладці на фіксовану величину понад стокове розташування. *Sport test* ставить вид SMALL (кнопка VIEW) на автомобілі з Classic туди, де він у Sport (−476 px). На Sport це вже робить стокова розкладка. | одразу |
 | `Dump cluster video to SD (diagnostic)` | Копіює останні кілька МБ отриманого H.264-потоку приладки в `MMI-Cockpit-Carplay/logs/h264/`. Аналіз: `python3 Tools/h264_ring_analyze.py <файл>`. | – |
+| `Wireless CarPlay: readiness check` | Перевірка лише на читання перед нативним wireless CarPlay (congobg/MHI2Q_WiFi_CarPlay) і патчем Wi-Fi драйвера (luka-dev): контрольні суми Wi-Fi драйвера, io-pkt, dio_manager, btstack, libairplay і gal проти опублікованих, обгортки інших модів, точка доступу, sshd, вільне місце. Звіт — у `MMI-Cockpit-Carplay/logs/wireless/`, стокові копії — у `MMI-Cockpit-Carplay/backup/wireless-stock/`. На блоці нічого не змінює. | – |
+| `Wireless CarPlay: INSTALL / UNINSTALL / status` | Бездротовий CarPlay (BETA), див. розділ нижче. | після перезавантаження |
 | `Verbose Java logs: on / off` | Створює або видаляє `/mnt/app/carplay_verbose`: Java HMI пише також INFO (нативні хуки вже роблять це, поки встановлені). RESTORE ORIGINAL його видаляє. | з наступним підключенням телефону |
 | `Map bottom edge: normal / 420 / 400 / 380` | Піднімає нижній край safe area приладки з y=450 (V3.8). Google Maps і Waze ставлять автомобіль трохи вище цього краю, тож він піднімається над стоковим нижнім рядком (назва вулиці \| час прибуття). | з наступним підключенням телефону |
 | `Card in small view: keep / hide` | Для `INSTALL WITH ... CARD`. *Keep* (типово): екран з карткою телефону лишається і в малому виді, тож VIEW лише змінює область малювання, і мапа більше не перебудовується (стрибки, сірий кадр) на кожне натискання. *Hide*: як у V3.8, у малому виді екран лише з мапою. | з наступним натисканням VIEW |
 | `RGI backing: on / off` | *On* (типово): під стрілкою маршруту темна стокова панель KDK, що з'являється і гасне разом зі стрілкою, як до V3.8 Fix1, тож мапа не просвічує крізь панель маневру. *Off*: стрілка просто поверх мапи (V3.8 Fix1). | за 2 с |
+| `Nav bar altitude/scale: hide / keep` | *Hide* (типово): поки CarPlay тримає панель приладів, висота й масштаб вбудованої карти в нижній плашці VC передаються як «немає» (як у luka-dev/mib2q-carplay-rgi) і повертаються, коли CarPlay відпускає панель. *Keep*: як у V3.8 (файл `state/navbar-native-keep`). Діє за кілька секунд |
 | `REPAIR CONFIG AFTER HYBRID` | Одноразово: повертає стокові `smartphone_integrator.json` / `dio_manager.json` з файлів, підготовлених на SD (`MMI-Cockpit-Carplay/repair-after-hybrid/`), лише з очікуваного зламаного стану і спершу все зберігши. Для блоку, де RESTORE гібрида залишив конфіг, з яким CarPlay не стартує. | після перезавантаження |
 
 Область і зсув зберігаються у встановленому runtime (`/mnt/app/root/carplay-altscreen/state/`), тому
@@ -65,6 +68,7 @@ Audi **MHI2Q** разом зі стрілками маршруту та смуг
 | `Toolbox/scripts/altscreen_restore_apply.sh` | RESTORE видаляє маркер детальних логів |
 | `Toolbox/scripts/repair_after_hybrid.sh`, `Tools/prepare_repair_after_hybrid.py` | повернення стокового конфігу після гібрида |
 | `Toolbox/carplay_alt_screen/hmi/src/com/luka/carplay/cluster/ClusterLayerController.java` | підкладка RGI під стрілкою (файл-перемикач `state/rgi-backing-off`) |
+| `Toolbox/carplay_alt_screen/hmi/src/com/luka/carplay/routeguidance/GatedCombiService.java`, `core/ScreenNavStatusGate.java` | висота й масштаб вбудованої карти ховаються під CarPlay і повертаються після нього (файл-перемикач `state/navbar-native-keep`) |
 | `Toolbox/carplay_alt_screen/mirror_display/assets/logo_frames.z` | заставка (`Tools/make_startup_rings.py`, 3,2 с): дуги обертаються навколо чотирьох кілець у протилежні боки й виростають у кільця під час віддалення, зі шлейфами та білим сяйвом, що осідає до м'якого ореолу |
 
 З гібрида не перенесено, бо V3.8 робить це сама: меню розкладки мапи (у V3.8 є `CARD LEFT/TOP/RIGHT`,
@@ -76,6 +80,39 @@ Java-варіант для MU1003, стоковий тачпад, пропуск
 підкладкою, заставка з кільцями, нижній край мапи, картка в малому виді (VIEW більше не перебудовує
 мапу) та `REPAIR CONFIG AFTER HYBRID` на блоці, який зламав RESTORE гібрида. Ще не перевірено в
 автомобілі: область і зсув мапи, дамп H.264.
+
+## Бездротовий CarPlay (BETA)
+
+Нативний wireless CarPlay без адаптера: бездротова частина
+[congobg/MHI2Q_WiFi_CarPlay](https://github.com/congobg/MHI2Q_WiFi_CarPlay) (Release 1.0, PolyForm
+Noncommercial 1.0.0) разом із хуком V3.8, тож мапа на приладці та RGI мають працювати й через Wi-Fi.
+У машині ще не перевірено. Лише для `MHI2Q_ER_AUG22_P5092` / MU1329: установник порівнює `btstack`,
+`dio_manager` і `start-ap.sh` з виміряними стоковими файлами і на іншій прошивці відмовляє, нічого не
+змінивши.
+
+| Пункт меню | Що робить |
+|---|---|
+| `Wireless CarPlay: INSTALL (BETA, reboot after)` | Ставить `/mnt/ota/wcp/` (congobg), обгортки `btstack` і `dio_manager` (наш хук першим у `LD_PRELOAD`, далі `librgi_hook.so` лише з модулем `wcp`, `libwcpstart.so` останнім), `start-ap.sh` і `WCP.jar` congobg, блок pf на `uap0` з портами CarPlay і tcp 6031 у всіх `pf*.conf`. Кожен стоковий файл перед заміною копіюється двічі (поруч і в `/mnt/ota/mmi-wireless/stock/`). Збій посередині відкочує все зроблене. |
+| `Wireless CarPlay: UNINSTALL (all files back to stock)` | Повертає кожен файл до стокового (перевіряється cksum), прибирає блок pf, `/mnt/ota/wcp`, `WCP.jar`. |
+| `Wireless CarPlay: status (read-only)` | Що встановлено, що стокове. |
+| `Wireless CarPlay: collect logs to SD (read-only)` | Копіює логи wireless (`/tmp/wcpd.log` тощо; на час BETA install вмикає `/mnt/ota/app/debug_wificp`), процеси, `ifconfig`, точку доступу (пароль замасковано), pf у `MMI-Cockpit-Carplay/logs/wireless/logs_N/`. |
+
+Після INSTALL: перезавантажити MMI, видалити iPhone в машині й машину в iPhone, сполучити заново й
+дозволити CarPlay. Wi-Fi машини має бути увімкнений.
+
+**Аварійний відкат без меню** (якщо HMI не стартує): файл `MMI-Cockpit-Carplay-WIRELESS-OFF` у корені
+SD-карти, перезавантаження. Обгортка `btstack` протягом 3 хв після старту знаходить файл, запускає
+uninstall з `/mnt/ota/mmi-wireless` і пише лог поруч (`...WIRELESS-OFF.log`, файл стає `.done`).
+
+Перемикачі: `/mnt/ota/app/bthook_off` (Bluetooth повністю стоковий), `/mnt/ota/app/wcp_noboot`
+(демони не стартують), `state/wireless-cluster.off` (Wi-Fi сесія без хука V3.8: щоб відрізнити
+проблему ланцюжка від проблеми wireless).
+
+**Перед INSTALL / RESTORE самого V3.8 спершу `Wireless CarPlay: UNINSTALL`**, потім знову
+`Wireless CarPlay: INSTALL`. RESTORE V3.8 після відновлення звіряє `dio_manager` і `pf*.conf` зі своїми
+стоковими копіями й відмовить, поки стоять обгортка й блок pf. Патч Wi-Fi драйвера (luka-dev) сюди
+не входить. Файли congobg у репозиторій не потрапляють: `scripts/stage_wireless.sh` завантажує їх на
+закріпленому коміті з перевіркою SHA-256 під час збирання карти (`WIRELESS=0` — карта без них).
 
 ## Збирання SD-карти
 

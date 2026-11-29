@@ -252,6 +252,15 @@ static void bearer_tx_lock(void) {
     while (__sync_lock_test_and_set(&g_bearer_tx_lock, 1u) != 0u) p1404_lock_wait_yield();
 }
 static void bearer_tx_unlock(void) { __sync_lock_release(&g_bearer_tx_lock); }
+/* A later preload keys its own state by the caller's numeric fd (libwcpstart):
+ * fds this hook does not track are then passed on unpinned, as plain libc would. */
+static int g_fd_keyed_downstream;
+static ssize_t bearer_direct(int kind, int fd, void *buf, size_t n, int flags) {
+    if (kind == BEARER_TX_SEND) return real_send(fd, (const void *)buf, n, flags);
+    if (kind == BEARER_TX_RECV) return real_recv(fd, buf, n, flags);
+    if (kind == BEARER_TX_READ) return real_read(fd, buf, n);
+    return real_write(fd, (const void *)buf, n);
+}
 static void bearer_set_error(int value) {
     int *errorp = real_errno_ptr ? real_errno_ptr() : NULL;
     if (errorp) *errorp = value;
@@ -278,6 +287,10 @@ static void bind_bearer(void) {
     real_recv = (recv_fn)dlsym(RTLD_NEXT, "recv");
     real_close = (close_fn)dlsym(RTLD_NEXT, "close");
     real_dup = (dup_fn)dlsym(RTLD_NEXT, "dup");
+    /* congobg's libwcpstart.so (wireless CarPlay) decrypts and encrypts by the
+     * numeric fd it saw in accept()/connect(); a dup()ed pin hides the stream
+     * from it and the screens get ciphertext (car, 2026-11-29). */
+    g_fd_keyed_downstream = dlsym(RTLD_DEFAULT, "wcp_fd_decrypted") != NULL;
     real_errno_ptr = (errno_ptr_fn)dlsym(RTLD_DEFAULT, "__get_errno_ptr");
     real_thread_create = (thread_create_fn)dlsym(RTLD_DEFAULT, "pthread_create");
     real_thread_join = (thread_join_fn)dlsym(RTLD_DEFAULT, "pthread_join");
@@ -636,6 +649,13 @@ static ssize_t bearer_raw_reserved(int token, int kind, int fd, void *buf,
                                    size_t n, int flags) {
     int pin_fd, valid, saved_error = 0;
     ssize_t r;
+    if (g_fd_keyed_downstream) {
+        bearer_tx_lock();
+        if (token >= 0 && token < BEARER_GUARD_SLOTS)
+            memset(&g_bearer_raw[token], 0, sizeof(g_bearer_raw[token]));
+        bearer_tx_unlock();
+        return bearer_direct(kind, fd, buf, n, flags);
+    }
     pin_fd = real_dup ? real_dup(fd) : -1;
     bearer_tx_lock();
     valid = token >= 0 && token < BEARER_GUARD_SLOTS &&
@@ -670,6 +690,7 @@ static ssize_t bearer_raw_untracked(int kind, int fd, void *buf, size_t n,
                                     int flags) {
     int pin_fd, saved_error = 0;
     ssize_t r;
+    if (g_fd_keyed_downstream) return bearer_direct(kind, fd, buf, n, flags);
     pin_fd = bearer_pin_untracked(fd);
     if (pin_fd < 0) return -1;
     if (kind == BEARER_TX_SEND)
@@ -931,6 +952,50 @@ ssize_t recv(int fd, void *buf, size_t n, int flags) {
     return r;
 }
 #endif /* !ALTSCREEN_DIRECT_PROXY */
+
+#if !defined(ALTSCREEN_DIRECT_PROXY) && !defined(ALTSCREEN_HOOK_HOST_TEST)
+/* Wireless CarPlay loads congobg's librgi_hook.so (its "wcp" module) next to
+ * V3.8's libcarplay_rgi_meta.so. Both carry the same Java bus client for
+ * 127.0.0.1:19810, and the Java server (CarplayBus.acceptOne) drops the older
+ * connection on every new one: the two clients knocked each other off, bus
+ * 0x0119 never arrived, showUI was never sent and the cluster map stayed off
+ * (car, 2026-11-29). In a wireless session only, librgi_hook's bus connects are
+ * refused; its wcp module does not use that bus. */
+#define ALT_JAVA_BUS_PORT 19810u
+typedef int (*connect_fn)(int, const void *, unsigned);
+static connect_fn real_connect;
+static volatile unsigned g_foreign_bus_refusals;
+static int g_wireless_session = -1;
+
+static int is_java_bus_address(const void *addr, unsigned len) {
+    /* QNX/BSD sockaddr_in: u8 len, u8 family (AF_INET=2), be16 port, be32 addr */
+    const unsigned char *a = (const unsigned char *)addr;
+    return a && len >= 8u && a[1] == 2u &&
+           (((unsigned)a[2] << 8) | a[3]) == ALT_JAVA_BUS_PORT &&
+           a[4] == 127u && a[5] == 0u && a[6] == 0u && a[7] == 1u;
+}
+
+int connect(int fd, const void *addr, unsigned len) {
+    if (!real_connect) real_connect = (connect_fn)dlsym(RTLD_NEXT, "connect");
+    if (!real_connect) { bearer_set_error(EINVAL); return -1; }
+    if (g_wireless_session < 0)
+        g_wireless_session = dlsym(RTLD_DEFAULT, "wcp_fd_decrypted") != NULL;
+    if (g_wireless_session && is_java_bus_address(addr, len)) {
+        Dl_info info;
+        memset(&info, 0, sizeof(info));
+        if (dladdr(__builtin_return_address(0), &info) && info.dli_fname &&
+            strstr(info.dli_fname, "librgi_hook")) {
+            unsigned n = __sync_add_and_fetch(&g_foreign_bus_refusals, 1u);
+            if (n == 1u || (n % 100u) == 0u)
+                altscreen_log("PHASE=JAVA_BUS_FOREIGN_CLIENT_REFUSED caller=%s port=%u refusals=%u reason=wireless_single_bus_client",
+                              info.dli_fname, ALT_JAVA_BUS_PORT, n);
+            bearer_set_error(ECONNREFUSED);
+            return -1;
+        }
+    }
+    return real_connect(fd, addr, len);
+}
+#endif
 
 #ifdef ALTSCREEN_DIRECT_PROXY
 #define K1004_QNX_O_CREAT              0x100
@@ -1626,6 +1691,7 @@ static void *altscreen_runtime_init_worker(void *unused) {
                   pname, p1404_identity_ok, p1404_armed, p1404_mutate_armed,
                   g_forward_ready, altscreen_profile_name(), backend_ready,
                   native_geometry_ready ? 1 : 0);
+    altscreen_log("RUNTIME bearer fd_keyed_downstream=%d", g_fd_keyed_downstream);
     altscreen_log("RUNTIME bearer open64=%p read=%p write=%p send=%p recv=%p close=%p dup=%p nme_create=%p nme_write=%p nme_read=%p nme_delete=%p",
                   (void *)real_open64, (void *)real_read, (void *)real_write, (void *)real_send,
                   (void *)real_recv, (void *)real_close, (void *)real_dup,

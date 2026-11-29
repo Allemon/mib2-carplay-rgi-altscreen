@@ -134,6 +134,7 @@ static struct {
     f_clock_to_ticks_t           clock_to_ticks;
     f_screen_delete_t             del;
     f_screen_set_security_t       set_security;
+    int                           stream_decrypted_downstream;
     f_derive_for_screen_t         derive_screen;
     f_server_socket_open_t        server_socket_open;
     f_socket_accept_t             socket_accept;
@@ -553,10 +554,13 @@ static int prepare_start_context(void *receiver,
     altscreen_log("PHASE=STREAM_111_SECURITY_SET_CALL receiver=%p session=%p",
                   receiver, screen_session);
     rc = be.set_security(screen_session, key, iv);
-    altscreen_log("PHASE=STREAM_111_SECURITY_SET_RETURN receiver=%p session=%p rc=%d ctr_ready=%d",
+    altscreen_log("PHASE=STREAM_111_SECURITY_SET_RETURN receiver=%p session=%p rc=%d ctr_ready=%d decrypted_downstream=%d",
                   receiver, screen_session, rc,
-                  ((const uint8_t *)screen_session)[SCREEN_SESSION_CTR_ACTIVE_OFF] != 0);
-    if (rc != 0 || ((const uint8_t *)screen_session)[SCREEN_SESSION_CTR_ACTIVE_OFF] == 0) {
+                  ((const uint8_t *)screen_session)[SCREEN_SESSION_CTR_ACTIVE_OFF] != 0,
+                  be.stream_decrypted_downstream);
+    /* With a downstream decryptor the stock CTR stays off on purpose. */
+    if (rc != 0 || (!be.stream_decrypted_downstream &&
+                    ((const uint8_t *)screen_session)[SCREEN_SESSION_CTR_ACTIVE_OFF] == 0)) {
         rc = -1;
         goto out;
     }
@@ -1213,6 +1217,19 @@ int p1404_private111_backend_install(void) {
     be.clock_to_ticks = (f_clock_to_ticks_t)dlsym(RTLD_DEFAULT, "AirTunesClock_GetUpTicksNearSynchronizedNTPTime");
     be.del = (f_screen_delete_t)p1404.screen_delete;
     be.set_security = (f_screen_set_security_t)p1404.screen_set_security_info;
+    /* Wireless CarPlay (congobg's libwcpstart.so): it decrypts every screen
+     * stream by fd itself and its SetSecurityInfo turns the stock AES off for
+     * the session. Stream 111 must go through it as 110 does, else the frames
+     * are decrypted twice or not at all (car, 2026-11-29). */
+    be.stream_decrypted_downstream = 0;
+    if (dlsym(RTLD_DEFAULT, "wcp_fd_decrypted")) {
+        f_screen_set_security_t interposed =
+            (f_screen_set_security_t)dlsym(RTLD_DEFAULT, "AirPlayReceiverSessionScreen_SetSecurityInfo");
+        if (interposed && interposed != be.set_security) {
+            be.set_security = interposed;
+            be.stream_decrypted_downstream = 1;
+        }
+    }
     be.derive_screen = (f_derive_for_screen_t)p1404.derive_aes_key_sha512_for_screen;
 
     be.server_socket_open = (f_server_socket_open_t)dlsym(RTLD_DEFAULT, "ServerSocketOpen");

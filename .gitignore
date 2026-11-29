@@ -57,6 +57,8 @@
 !/Toolbox/carplay_alt_screen/rgi_renderer/src/**/*.cpp
 !/Toolbox/carplay_alt_screen/rgi_renderer/src/**/*.hpp
 !/Toolbox/carplay_alt_screen/rgi_renderer/src/Makefile
+!/Toolbox/carplay_alt_screen/wireless/
+!/Toolbox/carplay_alt_screen/wireless/*.sh
 !/Toolbox/carplay_alt_screen/rgi_renderer/common/**/*.c
 !/Toolbox/carplay_alt_screen/rgi_renderer/common/**/*.h
 !/Toolbox/carplay_alt_screen/rgi_renderer/toolchain/qnx65-abi/include/**/*.h
@@ -176,6 +178,15 @@
 !/Toolbox/scripts/rgi_backing.sh
 !/Toolbox/scripts/rgi_backing_on.sh
 !/Toolbox/scripts/rgi_backing_off.sh
+!/Toolbox/scripts/navbar_native.sh
+!/Toolbox/scripts/navbar_native_hide.sh
+!/Toolbox/scripts/navbar_native_keep.sh
+!/Toolbox/scripts/wireless_readiness_check.sh
+!/Toolbox/scripts/wireless_install.sh
+!/Toolbox/scripts/wireless_install_on.sh
+!/Toolbox/scripts/wireless_install_off.sh
+!/Toolbox/scripts/wireless_status.sh
+!/Toolbox/scripts/wireless_logs.sh
 !/Tools/make_startup_rings.py
 !/Tools/prepare_repair_after_hybrid.py
 !/Toolbox/scripts/cluster_safe_bottom.sh

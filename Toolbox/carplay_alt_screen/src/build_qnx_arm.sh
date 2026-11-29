@@ -174,6 +174,7 @@ _ZN3dio13CScreenRender6renderEPh
 alt_oem_map_startup_ready
 altscreen_oem_map_ready
 close
+connect
 recv
 screen_create_window_buffers
 screen_create_window_group

@@ -14,7 +14,7 @@ pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1"; fails=$((fails + 1)); }
 
 ok=1
-for f in Toolbox/scripts/*.sh Toolbox/carplay_alt_screen/mirror_display/release/*.sh; do
+for f in Toolbox/scripts/*.sh Toolbox/carplay_alt_screen/mirror_display/release/*.sh Toolbox/carplay_alt_screen/wireless/*.sh; do
     sh -n "$f" || { echo "  syntax: $f"; ok=0; }
 done
 for s in $(grep -o '/eso/hmi/engdefs/scripts/mqb/[A-Za-z0-9_]*\.sh' Toolbox/GEM/mqb-carplayAltScreen.esd | sort -u); do
@@ -32,6 +32,13 @@ fi
 
 bash checks/gem_scripts_check.sh && pass "GEM scripts" || fail "GEM scripts"
 bash checks/repair_after_hybrid_check.sh && pass "repair after hybrid" || fail "repair after hybrid"
+bash checks/dio_wrapper_check.sh && pass "wireless dio_manager wrapper" || fail "wireless dio_manager wrapper"
+DIO_WRAPPER_SHELL=ksh bash checks/dio_wrapper_check.sh >/dev/null && pass "wireless dio_manager wrapper (ksh)" || fail "wireless dio_manager wrapper (ksh)"
+bash checks/wireless_install_check.sh && pass "wireless installer / uninstall / SD trigger" || fail "wireless installer / uninstall / SD trigger"
+WIRELESS_CHECK_SHELL=ksh bash checks/wireless_install_check.sh >/dev/null && pass "wireless installer (ksh)" || fail "wireless installer (ksh)"
+if command -v mksh >/dev/null 2>&1; then   # pdksh descendant, the nearest to QNX 6.5 /bin/sh
+    WIRELESS_CHECK_SHELL=mksh bash checks/wireless_install_check.sh >/dev/null && pass "wireless installer (mksh)" || fail "wireless installer (mksh)"
+fi
 mkdir -p "$TMP/defaults-state"
 if sh Toolbox/scripts/fork_defaults.sh Toolbox/carplay_alt_screen/fork-defaults.txt "$TMP/defaults-state" |
    grep -q '^FORK_DEFAULTS=DONE applied=[1-9][0-9]* skipped=0$'; then

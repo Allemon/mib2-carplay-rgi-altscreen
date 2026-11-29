@@ -7,6 +7,7 @@
 #   SKIP_BUILD=1 ./scripts/build_sd.sh         # reuse build/native/
 #   SD=/Volumes/SD32 ./scripts/build_sd.sh     # also write it onto the card
 #   RELEASE_ZIP=~/Downloads/V3.8Fix1.zip ./scripts/build_sd.sh   # no download
+#   WIRELESS=0 ./scripts/build_sd.sh           # card without the wireless CarPlay payload
 #   UPSTREAM_MIRROR=1 ./scripts/build_sd.sh    # no QNX toolchain: upstream's map display, so
 #                                              # "Cluster map shift" has no effect on this card
 #
@@ -27,7 +28,7 @@
 set -euo pipefail
 export COPYFILE_DISABLE=1   # macOS tar: no AppleDouble ._ files on the FAT card
 
-[ "$#" -eq 0 ] || { echo "usage: [SKIP_BUILD=1] [SD=<card>] [RELEASE_ZIP=<zip>] [UPSTREAM_MIRROR=1] ./scripts/build_sd.sh"; exit 2; }
+[ "$#" -eq 0 ] || { echo "usage: [SKIP_BUILD=1] [SD=<card>] [RELEASE_ZIP=<zip>] [UPSTREAM_MIRROR=1] [WIRELESS=0] ./scripts/build_sd.sh"; exit 2; }
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$PROJECT_DIR/build/sd"
@@ -61,6 +62,15 @@ Toolbox/scripts/repair_after_hybrid.sh
 Toolbox/scripts/rgi_backing.sh
 Toolbox/scripts/rgi_backing_on.sh
 Toolbox/scripts/rgi_backing_off.sh
+Toolbox/scripts/navbar_native.sh
+Toolbox/scripts/navbar_native_hide.sh
+Toolbox/scripts/navbar_native_keep.sh
+Toolbox/scripts/wireless_readiness_check.sh
+Toolbox/scripts/wireless_install.sh
+Toolbox/scripts/wireless_install_on.sh
+Toolbox/scripts/wireless_install_off.sh
+Toolbox/scripts/wireless_status.sh
+Toolbox/scripts/wireless_logs.sh
 Toolbox/scripts/cluster_safe_bottom.sh
 Toolbox/scripts/cluster_safe_bottom_normal.sh
 Toolbox/scripts/cluster_safe_bottom_420.sh
@@ -181,9 +191,16 @@ while read -r s; do
     [ -f "$OUT/Toolbox/scripts/${s##*/}" ] || { echo "ERROR: GEM names a missing script: ${s##*/}"; exit 1; }
 done
 
+# Native wireless CarPlay (BETA): this fork's wrappers + congobg's wireless files, pinned.
+WIRELESS_FILES=""
+if [ "${WIRELESS:-1}" != 0 ]; then
+    WIRELESS_FILES=$(bash "$PROJECT_DIR/scripts/stage_wireless.sh" "$OUT" "$CACHE") ||
+        { echo "ERROR: staging the wireless payload failed (WIRELESS=0 builds the card without it)"; exit 1; }
+fi
+
 # SD integrity list (sha256sum -c SHA256SUMS-SD.txt on the card).
 ( cd "$OUT"
-  for f in $overlay; do $SHA "$f"; done > SHA256SUMS-SD.txt
+  for f in $overlay $WIRELESS_FILES; do $SHA "$f"; done > SHA256SUMS-SD.txt
   $SHA -c SHA256SUMS-SD.txt >/dev/null )
 
 echo "  hook:   $BUILT_HOOK sha256=$hook_sum"
@@ -212,5 +229,12 @@ if [ -n "${SD:-}" ]; then
     rm -f "$STAMP"
     sync
     (cd "$SD" && $SHA -c SHA256SUMS-SD.txt >/dev/null) && echo "  card verified against SHA256SUMS-SD.txt"
+    # A FAT card pulled without eject keeps its dirty flag, and the unit then mounts it
+    # read-only: GEM logs could not be written (car, 2026-11-29). Eject it here (macOS);
+    # KEEP_SD_MOUNTED=1 leaves it mounted.
+    if [ "${KEEP_SD_MOUNTED:-0}" != 1 ] && command -v diskutil >/dev/null 2>&1; then
+        diskutil eject "$SD" >/dev/null 2>&1 && echo "  card ejected - safe to remove" ||
+            echo "  WARNING: could not eject $SD - eject it before removing"
+    fi
 fi
 echo "Done. On the car: MQBCoding -> Update Toolbox, then MMI-Cockpit-Carplay -> one INSTALL entry, reboot."

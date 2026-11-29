@@ -97,6 +97,11 @@ expect_file "$STATE/rgi-backing-off" off
 run 0 "RGI_BACKING=on applies=LIVE" "$S/rgi_backing_on.sh"
 expect_file "$STATE/rgi-backing-off" -
 run 2 "usage" "$S/rgi_backing.sh" maybe
+run 0 "NAVBAR_NATIVE=keep applies=LIVE" "$S/navbar_native_keep.sh"
+expect_file "$STATE/navbar-native-keep" keep
+run 0 "NAVBAR_NATIVE=hide applies=LIVE" "$S/navbar_native_hide.sh"
+expect_file "$STATE/navbar-native-keep" -
+run 2 "usage" "$S/navbar_native.sh" off
 
 run 0 "VERBOSE_LOGS=on" "$S/rgi_verbose_on.sh"
 expect_file "$ROOT/mnt/app/carplay_verbose" ""
@@ -113,6 +118,31 @@ printf 'x\ndirect111: PHASE=RUN present_fps=29.80\n' > "$ROOT/tmp/altscreen_mirr
 run 0 "H264_DUMP=OK file=MMI-Cockpit-Carplay/logs/h264/cluster_h264_1.bin bytes=10" "$S/dump_cluster_h264.sh"
 run 0 "cluster_h264_2.bin" "$S/dump_cluster_h264.sh"
 expect_file "$ROOT/sd/MMI-Cockpit-Carplay/logs/h264/cluster_h264_1.mirror.txt" "direct111: PHASE=RUN present_fps=29.80"
+
+# Wireless readiness check: no card; then a report and stock copies on the SD, a
+# wrapper recognised as a script, and nothing outside the SD touched (read-only).
+ALTSCREEN_CHAIN_VOLUME="$ROOT/no-sd" run 1 "WIRELESS_CHECK=FAILED reason=NO_SD" "$S/wireless_readiness_check.sh"
+mkdir -p "$ROOT/mnt/app/armle/lib/dll" "$ROOT/sbin" "$ROOT/eso/bin/apps"
+printf '\177ELF-stock-driver' > "$ROOT/mnt/app/armle/lib/dll/devnp-mrvl_wlan-sdiorm.so"
+printf '\177ELF-io-pkt' > "$ROOT/sbin/io-pkt-v6-hc"
+printf '#!/bin/sh\n# btstack - wrapper\n' > "$ROOT/eso/bin/apps/btstack"
+mkdir -p "$ROOT/mnt/system/etc/eso/production" "$ROOT/mnt/app/eso/hmi/engdefs/scripts/ssh/usr/sbin"
+: > "$ROOT/mnt/app/eso/hmi/engdefs/scripts/ssh/usr/sbin/sshd"
+echo "ssh        stream tcp nowait root /net/mmx/mnt/app/eso/hmi/engdefs/scripts/ssh/usr/sbin/start_sshd in.sshd" > "$ROOT/mnt/system/etc/inetd.conf"
+printf '  "envs":["X=1","LD_PRELOAD=/a.so:/b.so"],\n' > "$ROOT/mnt/system/etc/eso/production/smartphone_integrator.json"
+unit_state() { find "$ROOT" -path "$ROOT/sd" -prune -o -type f -print | sort | while read -r f; do cksum "$f"; done; }
+before=$(unit_state)
+run 0 "WIRELESS_CHECK=DONE driver_patch_fits=NO dio_known=NO sshd=installed,inetd report=MMI-Cockpit-Carplay/logs/wireless/check_1.txt" "$S/wireless_readiness_check.sh"
+[ "$before" = "$(unit_state)" ] || { echo "FAIL: wireless check changed files outside the SD"; fails=$((fails + 1)); }
+W="$ROOT/sd/MMI-Cockpit-Carplay"
+grep -q '^WCHECK btstack path=/eso/bin/apps/btstack .* kind=SCRIPT' "$W/logs/wireless/check_1.txt" ||
+    { echo "FAIL: wireless check did not flag the btstack wrapper"; fails=$((fails + 1)); }
+grep -q '^   LD_PRELOAD=/a.so:/b.so$' "$W/logs/wireless/check_1.txt" ||
+    { echo "FAIL: wireless check did not list the LD_PRELOAD value"; fails=$((fails + 1)); }
+ls "$W/backup/wireless-stock/" | grep -q '^mnt_app_armle_lib_dll_devnp-mrvl_wlan-sdiorm.so\.[0-9]*$' ||
+    { echo "FAIL: wireless check did not copy the Wi-Fi driver to the SD"; fails=$((fails + 1)); }
+run 0 "check_2.txt" "$S/wireless_readiness_check.sh"
+grep -q 'backup: kept' "$W/logs/wireless/check_2.txt" || { echo "FAIL: wireless check copied the stock files again"; fails=$((fails + 1)); }
 
 # Wrappers fall back to the SD copy when run from elsewhere (as GEM may).
 mkdir -p "$ROOT/elsewhere"; cp "$S/cluster_shift_off.sh" "$ROOT/elsewhere/"

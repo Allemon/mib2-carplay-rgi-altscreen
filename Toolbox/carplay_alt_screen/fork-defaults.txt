@@ -9,6 +9,7 @@ map_bottom_edge=420       # 330 .. 450 (V3.8)                   (vehicle above t
 map_area_width=1440       # 1440 (full) | 1200 | 1140 | 1080    (Amap / Baidu centring)
 map_eta_panel=off         # on | off                            (phone's arrival panel on the map)
 rgi_backing=on            # on | off                            (dark panel under the RGI arrow)
+navbar_altitude_scale=hide # hide | keep                         (native altitude/scale in the lower bar under CarPlay)
 night_sync=on             # on | off                            (cluster day/night without MMI flicker)
 cluster_ui_size=v38       # v38 (200 mm) | compact (292 mm)     (card and labels as on the MMI)
 map_shift=off             # off | sporttest

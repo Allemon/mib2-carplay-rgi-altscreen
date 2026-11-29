@@ -13,4 +13,5 @@ extern int *__get_errno_ptr(void);
 #define ENOTDIR 20
 #define EINVAL  22
 #define ETIMEDOUT 260
+#define ECONNREFUSED 261
 #endif
