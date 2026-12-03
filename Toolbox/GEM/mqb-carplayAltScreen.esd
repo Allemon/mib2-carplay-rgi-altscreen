@@ -179,6 +179,30 @@ script
    label   "Wireless CarPlay: collect logs to SD (read-only)"
 
 script
+   value   sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/wifi_driver_on.sh"
+   label   "Wi-Fi driver patch: INSTALL (latency, reboot after)"
+
+script
+   value   sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/wifi_driver_off.sh"
+   label   "Wi-Fi driver patch: RESTORE stock (reboot after)"
+
+script
+   value   sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/wifi_driver_status.sh"
+   label   "Wi-Fi driver patch: status (read-only)"
+
+script
+   value   sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/wifi5_check.sh"
+   label   "Wi-Fi 5 GHz: check (read-only, report to SD)"
+
+script
+   value   sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/wifi5_try.sh"
+   label   "Wi-Fi 5 GHz: try channel 36 (until reboot)"
+
+script
+   value   sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/wifi5_back.sh"
+   label   "Wi-Fi 5 GHz: back to the saved channel"
+
+script
    value   sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/rgi_verbose_on.sh"
    label   "Verbose Java logs: on"
 

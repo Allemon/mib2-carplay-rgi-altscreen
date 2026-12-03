@@ -36,8 +36,10 @@ bash checks/dio_wrapper_check.sh && pass "wireless dio_manager wrapper" || fail 
 DIO_WRAPPER_SHELL=ksh bash checks/dio_wrapper_check.sh >/dev/null && pass "wireless dio_manager wrapper (ksh)" || fail "wireless dio_manager wrapper (ksh)"
 bash checks/wireless_install_check.sh && pass "wireless installer / uninstall / SD trigger" || fail "wireless installer / uninstall / SD trigger"
 WIRELESS_CHECK_SHELL=ksh bash checks/wireless_install_check.sh >/dev/null && pass "wireless installer (ksh)" || fail "wireless installer (ksh)"
+bash checks/wifi_extras_check.sh | tee /dev/stderr | grep -q "^WIFI_EXTRAS_CHECK=PASS$" && pass "Wi-Fi driver patch / 5 GHz probe" || fail "Wi-Fi driver patch / 5 GHz probe"
 if command -v mksh >/dev/null 2>&1; then   # pdksh descendant, the nearest to QNX 6.5 /bin/sh
     WIRELESS_CHECK_SHELL=mksh bash checks/wireless_install_check.sh >/dev/null && pass "wireless installer (mksh)" || fail "wireless installer (mksh)"
+    WIFI_CHECK_SHELL=mksh bash checks/wifi_extras_check.sh 2>/dev/null | grep -q "^WIFI_EXTRAS_CHECK=PASS$" && pass "Wi-Fi driver patch / 5 GHz probe (mksh)" || fail "Wi-Fi driver patch / 5 GHz probe (mksh)"
 fi
 mkdir -p "$TMP/defaults-state"
 if sh Toolbox/scripts/fork_defaults.sh Toolbox/carplay_alt_screen/fork-defaults.txt "$TMP/defaults-state" |

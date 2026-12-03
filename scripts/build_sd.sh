@@ -71,6 +71,14 @@ Toolbox/scripts/wireless_install_on.sh
 Toolbox/scripts/wireless_install_off.sh
 Toolbox/scripts/wireless_status.sh
 Toolbox/scripts/wireless_logs.sh
+Toolbox/scripts/wifi_driver_patch.sh
+Toolbox/scripts/wifi_driver_on.sh
+Toolbox/scripts/wifi_driver_off.sh
+Toolbox/scripts/wifi_driver_status.sh
+Toolbox/scripts/wifi_5ghz.sh
+Toolbox/scripts/wifi5_check.sh
+Toolbox/scripts/wifi5_try.sh
+Toolbox/scripts/wifi5_back.sh
 Toolbox/scripts/cluster_safe_bottom.sh
 Toolbox/scripts/cluster_safe_bottom_normal.sh
 Toolbox/scripts/cluster_safe_bottom_420.sh

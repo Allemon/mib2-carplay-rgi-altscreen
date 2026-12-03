@@ -192,6 +192,43 @@ pf_filter() {
     done < "$1"
     [ "$3" = remove ] || [ "$_ins" = 1 ]
 }
+# V3.8's own type-111 rule (its INSTALL writes it, its RESTORE removes it). V3.8's hook reads
+# /etc/pf.conf: with this rule it opens the cluster stream on the fixed port 6031, which our
+# uap0 block lets in; without it (car, 2026-11-30, after a V3.8 RESTORE) it falls back to a
+# random port opened on carplay0 only, so over Wi-Fi the phone never reaches the cluster
+# stream (accept -6722) - the map stays on the MMI. If V3.8 is installed and the rule is
+# missing, install writes V3.8's exact block (same markers, so V3.8's RESTORE also knows it)
+# and notes the file in $STATE/v38_rule_added; uninstall removes it only from those files.
+V38_B="# BEGIN ALTSCREEN TYPE111 FIREWALL"
+V38_R="pass in quick on carplay0 proto tcp from any to any port = 6031 allow-opts"
+V38_E="# END ALTSCREEN TYPE111 FIREWALL"
+is_cp_blocker() {
+    case "$1" in
+        "block in quick on carplay0 all"|"block drop in quick on carplay0 all"|"block return in quick on carplay0 all") return 0 ;;
+    esac
+    return 1
+}
+v38_add() {   # v38_add <in> <out>: V3.8's block right above the carplay0 terminal block
+    _ins=0
+    : > "$2" || return 1
+    while IFS= read -r _l || [ -n "$_l" ]; do
+        if [ "$_ins" = 0 ] && is_cp_blocker "$_l"; then
+            putline "$V38_B" >> "$2"; putline "$V38_R" >> "$2"; putline "$V38_E" >> "$2"
+            _ins=1
+        fi
+        putline "$_l" >> "$2" || return 1
+    done < "$1"
+    [ "$_ins" = 1 ]
+}
+v38_remove() {   # v38_remove <in> <out>: drop V3.8's three lines
+    : > "$2" || return 1
+    while IFS= read -r _l || [ -n "$_l" ]; do
+        [ "$_l" = "$V38_B" ] || [ "$_l" = "$V38_R" ] || [ "$_l" = "$V38_E" ] && continue
+        putline "$_l" >> "$2" || return 1
+    done < "$1"
+}
+has_cp_blocker() { while IFS= read -r _x || [ -n "$_x" ]; do is_cp_blocker "$_x" && return 0; done < "$1"; return 1; }
+
 # pf_state <file> -> complete | partial | none (complete: the 5 lines in a row,
 # directly followed by the anchor)
 pf_state() {
@@ -243,6 +280,18 @@ do_uninstall() {
     fi
     [ -f "$JAR" ] && { rm -f "$JAR" && say "  removed WCP.jar" || FAILS=$((FAILS + 1)); }
     [ -f "$ESOLIB/libbthook.so" ] && { rm -f "$ESOLIB/libbthook.so" && say "  removed /eso/lib/libbthook.so" || FAILS=$((FAILS + 1)); }
+    if [ -f "$STATE/v38_rule_added" ]; then
+        while read -r _n; do
+            _p=$PFDIR/$_n
+            [ -n "$_n" ] && [ -f "$_p" ] && file_has_line "$_p" "$V38_R" || continue
+            if v38_remove "$_p" "$_p.mmiw" && ! file_has_line "$_p.mmiw" "$V38_R" && cat "$_p.mmiw" > "$_p"; then
+                say "  pf: V3.8 6031 rule (added by install) removed from $_n"
+            else
+                say "  ERROR: pf: could not remove the V3.8 6031 rule from $_n"; FAILS=$((FAILS + 1))
+            fi
+            rm -f "$_p.mmiw"
+        done < "$STATE/v38_rule_added"
+    fi
     for _p in $(pf_files); do
         [ "$(pf_state "$_p")" = none ] && continue
         if pf_filter "$_p" "$_p.mmiw" remove && [ "$(pf_state "$_p.mmiw")" = none ] && cat "$_p.mmiw" > "$_p" &&
@@ -283,6 +332,10 @@ do_status() {
         elif [ "$_st" = partial ]; then say "  pf ${_p##*/}: BROKEN uap0 block (uninstall/install repairs it)"
         elif file_has_line "$_p" "$PF_ANCHOR"; then say "  pf ${_p##*/}: stock (no uap0 block)"
         else say "  pf ${_p##*/}: no uap0 rule (not used for Wi-Fi)"; fi
+        if has_cp_blocker "$_p"; then
+            file_has_line "$_p" "$V38_R" && say "  pf ${_p##*/}: V3.8 6031 rule present" ||
+                say "  pf ${_p##*/}: V3.8 6031 rule MISSING - cluster over Wi-Fi fails (run INSTALL again)"
+        fi
     done
     for _s in bthook_off wcp_noboot; do [ -f "$APPCTL/$_s" ] && say "  switch on: /mnt/ota/app/$_s"; done
     [ -f "$ROOT/mnt/app/root/carplay-altscreen/state/wireless-cluster.off" ] && say "  switch on: wireless-cluster.off"
@@ -402,6 +455,14 @@ do_install() {
             fail_install "pf: the block in ${_p##*/} did not come out complete." PF_VERIFY
         fi
         say "  pf: uap0 block in ${_p##*/}"
+        if [ -d "$ROOT/mnt/app/root/carplay-altscreen" ] && has_cp_blocker "$_p" && ! file_has_line "$_p" "$V38_R"; then
+            v38_add "$_p" "$_p.mmiw" && file_has_line "$_p.mmiw" "$V38_R" && pfctl_ok "$_p.mmiw" "$_p" &&
+                cat "$_p.mmiw" > "$_p" && file_has_line "$_p" "$V38_R" ||
+                { rm -f "$_p.mmiw"; fail_install "pf: cannot add V3.8's 6031 rule to ${_p##*/}." PF_V38; }
+            rm -f "$_p.mmiw"
+            grep -qx "${_p##*/}" "$STATE/v38_rule_added" 2>/dev/null || putline "${_p##*/}" >> "$STATE/v38_rule_added"
+            say "  pf: V3.8's carplay0 rule for port 6031 was missing - added to ${_p##*/}"
+        fi
     done
     mkd "$APPCTL" && can_create "$APPCTL/wcp_wifi_on" && can_create "$APPCTL/debug_wificp"
     ro

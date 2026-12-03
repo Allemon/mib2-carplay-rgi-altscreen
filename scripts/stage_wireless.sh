@@ -69,4 +69,21 @@ EOF
     set -- $(cksum < "$f"); echo "$1 $2 $f"
 done) > "$OUT/$DST/payload.cksum"
 
-(cd "$OUT" && find "$DST" -type f | LC_ALL=C sort)
+# Wi-Fi driver latency patch: luka-dev/mib2q-carplay-rgi deploy/wifi/runtime/driver.so
+# (GPL-3.0), the same bytes congobg's installer knows as "5092-full".
+LUKA_COMMIT=a4df69644d4c6c09e048d3bafabd84a848cba1fa
+LUKA=https://raw.githubusercontent.com/luka-dev/mib2q-carplay-rgi/$LUKA_COMMIT
+fetch "$LUKA/deploy/wifi/runtime/driver.so" "$CACHE/luka/driver.so" 47a370bc30ca1b038fa5baee1c3eb6f3ef567788a70f57aed3957e98a35a1f05
+fetch "$LUKA/LICENSE" "$CACHE/luka/LICENSE" 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
+WD=Toolbox/carplay_alt_screen/wifi_driver
+rm -rf "$OUT/$WD"; mkdir -p "$OUT/$WD"
+cp "$CACHE/luka/driver.so" "$OUT/$WD/devnp-mrvl_wlan-sdiorm.so"
+cp "$CACHE/luka/LICENSE" "$OUT/$WD/LICENSE-GPL-3.0.txt"
+cat > "$OUT/$WD/NOTICE-luka.txt" <<'EOF'
+devnp-mrvl_wlan-sdiorm.so here is deploy/wifi/runtime/driver.so of
+https://github.com/luka-dev/mib2q-carplay-rgi (commit a4df6964), unchanged, GPL-3.0
+(LICENSE-GPL-3.0.txt). Corresponding source: wireless/driver_re/ in that repository
+(build_patched_so.py and the payload sources), applied to the stock MHI2Q driver.
+EOF
+
+(cd "$OUT" && find "$DST" "$WD" -type f | LC_ALL=C sort)

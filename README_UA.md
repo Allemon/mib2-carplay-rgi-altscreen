@@ -96,6 +96,8 @@ Noncommercial 1.0.0) разом із хуком V3.8, тож мапа на пр�
 | `Wireless CarPlay: UNINSTALL (all files back to stock)` | Повертає кожен файл до стокового (перевіряється cksum), прибирає блок pf, `/mnt/ota/wcp`, `WCP.jar`. |
 | `Wireless CarPlay: status (read-only)` | Що встановлено, що стокове. |
 | `Wireless CarPlay: collect logs to SD (read-only)` | Копіює логи wireless (`/tmp/wcpd.log` тощо; на час BETA install вмикає `/mnt/ota/app/debug_wificp`), процеси, `ifconfig`, точку доступу (пароль замасковано), pf у `MMI-Cockpit-Carplay/logs/wireless/logs_N/`. |
+| `Wi-Fi driver patch: INSTALL / RESTORE / status` | Драйвер Marvell 88W8787 з патчем затримок від luka-dev (GPL-3.0; той самий файл, що «5092-full» у congobg): правильне вікно прийому і пакетне пробудження передачі на завантаженому 2,4 ГГц. Лише якщо стоковий драйвер і `io-pkt` — саме P5092 і вже стоїть Wireless CarPlay (його обгортка `btstack` дає аварійний відкат). Стоковий драйвер копіюється двічі. Без меню: файл `MMI-Cockpit-Carplay-WIFIDRV-OFF` у корені SD і два перезавантаження. Діє після перезавантаження. |
+| `Wi-Fi 5 GHz: check / try channel 36 / back` | Чи може точка доступу машини працювати на 5 ГГц. *check* лише читає: команди й налаштування `uaputl`, регіон, сканування ефіру через `mlan0` (чи чує радіо мережі на 5 ГГц). *try* ставить канал 36 до перезавантаження й одразу повертає старий, якщо точка не піднялася. *back* повертає канал без перезавантаження. Звіти в `MMI-Cockpit-Carplay/logs/wireless/wifi5_*`. |
 
 Після INSTALL: перезавантажити MMI, видалити iPhone в машині й машину в iPhone, сполучити заново й
 дозволити CarPlay. Wi-Fi машини має бути увімкнений.

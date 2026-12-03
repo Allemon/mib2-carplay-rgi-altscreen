@@ -97,6 +97,8 @@ changing anything.
 | `Wireless CarPlay: UNINSTALL (all files back to stock)` | Puts every file back to stock (checked by cksum), removes the pf block, `/mnt/ota/wcp`, `WCP.jar`. |
 | `Wireless CarPlay: status (read-only)` | What is installed, what is stock. |
 | `Wireless CarPlay: collect logs to SD (read-only)` | Copies the wireless logs (`/tmp/wcpd.log` etc.; during the BETA install turns on `/mnt/ota/app/debug_wificp`), processes, `ifconfig`, the access point (password masked), pf into `MMI-Cockpit-Carplay/logs/wireless/logs_N/`. |
+| `Wi-Fi driver patch: INSTALL / RESTORE / status` | Marvell 88W8787 driver with luka-dev's latency patch (GPL-3.0; the same file as congobg's "5092-full"): correct RX reorder window and batched TX wake-ups on a busy 2.4 GHz channel. Only if the stock driver and `io-pkt` are exactly P5092's and Wireless CarPlay is installed (its `btstack` wrapper gives the emergency undo). The stock driver is copied twice. Without the menu: a file `MMI-Cockpit-Carplay-WIFIDRV-OFF` in the root of the SD and two reboots. Takes effect after a reboot. |
+| `Wi-Fi 5 GHz: check / try channel 36 / back` | Can the car's access point run on 5 GHz? *check* only reads: `uaputl`'s commands and settings, region, a scan on `mlan0` (does the radio hear 5 GHz networks). *try* sets channel 36 until reboot and puts the old one back at once if the AP does not come up. *back* restores the channel without a reboot. Reports in `MMI-Cockpit-Carplay/logs/wireless/wifi5_*`. |
 
 After INSTALL: reboot the MMI, delete the iPhone in the car and the car in the iPhone, pair again and
 allow CarPlay. The car's Wi-Fi must be on.

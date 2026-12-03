@@ -37,6 +37,8 @@ for f in pf.conf pf.mlan0.conf; do
     printf 'wlan_if = "uap0"\npass in quick on carplay0 proto tcp from any to any port = 6031 allow-opts\nblock in quick on $wlan_if from any to ($wlan_if)\npass out quick on $wlan_if all\n' > "$ROOT/mnt/system/etc/$f"
 done
 printf 'ext_if = "ppp0"\nblock drop in quick on $ext_if all\n' > "$ROOT/mnt/system/etc/pf.ppp0.conf"
+# pf.mlan0.conf as the car had it on 2026-11-30: carplay0 terminal block, V3.8's 6031 rule missing
+printf 'wlan_if = "uap0"\npass in quick on carplay0 proto tcp from any port 5001 to any allow-opts\nblock drop in quick on carplay0 all\nblock in quick on $wlan_if from any to ($wlan_if)\npass out quick on $wlan_if all\n' > "$ROOT/mnt/system/etc/pf.mlan0.conf"
 export WIRELESS_TEST_STOCK_BTSTACK="$(sumof "$A/btstack")" WIRELESS_TEST_STOCK_DIO="$(sumof "$A/dio_manager")" \
        WIRELESS_TEST_STOCK_AP="$(sumof "$ROOT/mnt/app/eso/telephone/start-ap.sh")"
 ORIGINAL=$(unit_state)
@@ -94,6 +96,10 @@ cmp -s "$ROOT/mnt/system/etc/pf.ppp0.conf" <(printf 'ext_if = "ppp0"\nblock drop
 run 0 "dio_manager: wireless version (stock copy: ok)" status
 run 0 "start-ap.sh: wireless version (stock copy: ok)" status
 run 0 "pf pf.conf: uap0 block present" status
+run 0 "pf pf.mlan0.conf: V3.8 6031 rule present" status
+awk '/^# BEGIN ALTSCREEN TYPE111 FIREWALL$/{b=NR} /^pass in quick on carplay0 proto tcp from any to any port = 6031 allow-opts$/{r=NR} /^block drop in quick on carplay0 all$/{k=NR}
+     END{exit !(b && r && k && b < r && r < k)}' "$ROOT/mnt/system/etc/pf.mlan0.conf" || fail "V3.8's 6031 rule not added above the carplay0 block"
+[ "$(grep -c 'port = 6031 allow-opts' "$ROOT/mnt/system/etc/pf.conf")" = 1 ] || fail "V3.8 rule duplicated where it already was"
 
 # reinstall is idempotent
 run 0 "WIRELESS_INSTALL=DONE" install

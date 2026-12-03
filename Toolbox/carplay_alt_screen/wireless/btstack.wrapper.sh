@@ -18,6 +18,9 @@
 #     the SD card or USB stick (looked for during the first 3 minutes) runs
 #     "wireless_install.sh uninstall" from /mnt/ota/mmi-wireless and renames the file
 #     to ...-WIRELESS-OFF.done. Works without the HMI (no green menu needed).
+#   - EMERGENCY DRIVER RESTORE: a file MMI-Cockpit-Carplay-WIFIDRV-OFF (same places, same
+#     time) runs "wifi_driver_patch.sh restore" from /mnt/ota/mmi-wifidrv (stock Wi-Fi
+#     driver from the next boot on) and renames the file to ...-WIFIDRV-OFF.done
 #   - the wireless CarPlay daemons (wcp-boot.sh start) once /mnt/ota is mounted
 #
 # Switches (/mnt/ota/app, same names as congobg's):
@@ -42,6 +45,7 @@ APP=$ROOT/mnt/ota/app
 L=$ROOT/tmp/mmi_cockpit_btstack_wrapper.log
 WAIT=${BTSTACK_WRAPPER_WAIT:-180}
 TRIGGER=MMI-Cockpit-Carplay-WIRELESS-OFF
+TRIGGER_WD=MMI-Cockpit-Carplay-WIFIDRV-OFF
 
 log() { echo "`date` $*" >> "$L" 2>/dev/null; }
 
@@ -64,11 +68,24 @@ sd_roots() {
 boot_part() {
     unset LD_PRELOAD                      # (an empty LD_PRELOAD would stop programs)
     echo "v3 wcp" > "$ROOT/tmp/.sf_features" 2>/dev/null
-    i=0; off=""
+    i=0; off=""; offwd=""; wd_done=""
     while [ $i -lt "$WAIT" ]; do
         for r in $(sd_roots); do
+            [ -z "$offwd" ] && [ -f "$r/$TRIGGER_WD" ] && offwd=$r
             if [ -f "$r/$TRIGGER" ]; then off=$r; break; fi
         done
+        if [ -n "$offwd" ] && [ -z "$wd_done" ]; then
+            wd_done=1
+            log "EMERGENCY: $offwd/$TRIGGER_WD found - stock Wi-Fi driver back"
+            D=$ROOT/mnt/ota/mmi-wifidrv/wifi_driver_patch.sh
+            if [ -f "$D" ]; then
+                WIRELESS_LOG_DIR="$offwd" /bin/sh "$D" restore > "$offwd/$TRIGGER_WD.log" 2>&1
+                log "driver restore finished rc=$? (log on the card: $TRIGGER_WD.log)"
+            else
+                echo "wifi_driver_patch.sh not found in /mnt/ota/mmi-wifidrv" > "$offwd/$TRIGGER_WD.log"
+            fi
+            mv -f "$offwd/$TRIGGER_WD" "$offwd/$TRIGGER_WD.done" 2>/dev/null
+        fi
         [ -n "$off" ] && break
         # the daemons start as soon as /mnt/ota is there; the trigger is still
         # looked for until $WAIT (an SD card may be mounted later)
